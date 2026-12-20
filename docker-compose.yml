@@ -1,0 +1,94 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq   # фиксированное имя узла: данные в volume привязаны к нему
+    ports:
+      - "5672:5672"
+      - "15672:15672"   # UI: http://localhost:15672 (guest / guest)
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq   # durable-очереди переживают docker compose down/up
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  orders-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - orders-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d orders"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  payments-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - payments-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d payments"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  orders-service:
+    build:
+      context: .
+      dockerfile: src/OrdersService/Dockerfile
+    environment:
+      ConnectionStrings__Db: "Host=orders-db;Port=5432;Database=orders;Username=postgres;Password=postgres"
+      RabbitMq__Host: rabbitmq
+    ports:
+      - "5001:8080"     # Swagger: http://localhost:5001/swagger
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      orders-db:
+        condition: service_healthy
+
+  payments-service:
+    build:
+      context: .
+      dockerfile: src/PaymentsService/Dockerfile
+    environment:
+      ConnectionStrings__Db: "Host=payments-db;Port=5432;Database=payments;Username=postgres;Password=postgres"
+      RabbitMq__Host: rabbitmq
+    ports:
+      - "5002:8080"     # Swagger: http://localhost:5002/swagger
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      payments-db:
+        condition: service_healthy
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/ApiGateway/Dockerfile
+    environment:
+      ReverseProxy__Clusters__orders__Destinations__d1__Address: "http://orders-service:8080/"
+      ReverseProxy__Clusters__payments__Destinations__d1__Address: "http://payments-service:8080/"
+    ports:
+      - "8080:8080"     # единая точка входа: http://localhost:8080/api/...
+    depends_on:
+      - orders-service
+      - payments-service
+
+volumes:
+  rabbitmq-data:
+  orders-db-data:
+  payments-db-data:
