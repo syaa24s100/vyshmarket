@@ -10,7 +10,6 @@ var db = NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("Db")
 builder.Services.AddSingleton(db);
 builder.Services.AddRabbitMq(builder.Configuration);
 
-// Transactional Outbox: диспетчер публикует задачи на оплату из таблицы outbox в очередь payments.tasks
 builder.Services.AddHostedService(sp => new OutboxDispatcher(
     sp.GetRequiredService<NpgsqlDataSource>(),
     sp.GetRequiredService<RabbitPublisher>(),

@@ -29,7 +29,6 @@ app.UseSwaggerUI();
 
 const string UserHeader = "X-User-Id";
 
-// 1) Создать счёт (не более одного счёта на пользователя)
 app.MapPost("/accounts", async ([FromHeader(Name = UserHeader)] string? userId, NpgsqlDataSource ds) =>
 {
     if (string.IsNullOrWhiteSpace(userId))
@@ -44,7 +43,6 @@ app.MapPost("/accounts", async ([FromHeader(Name = UserHeader)] string? userId, 
         : Results.Conflict(new { error = "Счёт для этого пользователя уже существует" });
 });
 
-// 2) Пополнить счёт: атомарный UPDATE, параллельные пополнения не теряются
 app.MapPost("/accounts/topup", async (
     [FromHeader(Name = UserHeader)] string? userId,
     TopUpRequest request,

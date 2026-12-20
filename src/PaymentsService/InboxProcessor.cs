@@ -4,15 +4,6 @@ using VyshMarket.Common;
 
 namespace VyshMarket.PaymentsService;
 
-/// <summary>
-/// Transactional Inbox, часть 2: берёт необработанные задачи из inbox и в ОДНОЙ транзакции
-/// списывает деньги, фиксирует итог в payments, кладёт событие в outbox и помечает задачу обработанной.
-///
-/// Гарантия effectively exactly once:
-///  * inbox.message_id (PK) — дубль доставки одного сообщения не попадёт в inbox дважды;
-///  * payments.order_id (PK) — даже если придёт другое сообщение на тот же заказ, второе списание невозможно;
-///  * списание — атомарный UPDATE ... WHERE balance >= @amount (никаких read-modify-write).
-/// </summary>
 public sealed class InboxProcessor(NpgsqlDataSource db, ILogger<InboxProcessor> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -68,8 +59,6 @@ public sealed class InboxProcessor(NpgsqlDataSource db, ILogger<InboxProcessor> 
 
     private async Task HandleTaskAsync(NpgsqlConnection conn, NpgsqlTransaction tx, PaymentRequested task, CancellationToken ct)
     {
-        // "Занимаем" заказ. Если строка уже есть (дубль/конкурент) — ничего не списываем и событие не шлём.
-        // При конкурентной вставке второй INSERT ждёт коммита первого и получает 0 строк.
         await using (var claim = new NpgsqlCommand(
             "INSERT INTO payments(order_id, user_id, amount, success, reason) VALUES (@o, @u, @a, false, 'in progress') " +
             "ON CONFLICT (order_id) DO NOTHING", conn, tx))
@@ -87,7 +76,6 @@ public sealed class InboxProcessor(NpgsqlDataSource db, ILogger<InboxProcessor> 
         bool success;
         string? reason = null;
 
-        // Атомарное условное списание: баланс не уйдёт в минус и не "потеряет" параллельные операции.
         await using (var debit = new NpgsqlCommand(
             "UPDATE accounts SET balance = balance - @a WHERE user_id = @u AND balance >= @a", conn, tx))
         {

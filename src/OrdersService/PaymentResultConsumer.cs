@@ -4,10 +4,6 @@ using VyshMarket.Common;
 
 namespace VyshMarket.OrdersService;
 
-/// <summary>
-/// Принимает результат оплаты и обновляет статус заказа.
-/// Обновление идемпотентно: переводим только из NEW, поэтому повторная доставка ничего не ломает.
-/// </summary>
 public sealed class PaymentResultConsumer(
     RabbitMqConnectionProvider provider,
     NpgsqlDataSource db,

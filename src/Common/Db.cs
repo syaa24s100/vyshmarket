@@ -7,7 +7,6 @@ namespace VyshMarket.Common;
 
 public static class DbInitializer
 {
-    /// <summary>Создаёт схему БД; ждёт, пока Postgres поднимется.</summary>
     public static async Task RunAsync(NpgsqlDataSource db, string sql)
     {
         for (var attempt = 1; ; attempt++)
@@ -26,11 +25,6 @@ public static class DbInitializer
     }
 }
 
-/// <summary>
-/// Transactional Outbox, вторая часть: читает неотправленные события из таблицы outbox и публикует в очередь.
-/// FOR UPDATE SKIP LOCKED позволяет запускать несколько экземпляров сервиса без двойной отправки.
-/// Если отправка упала — транзакция откатывается и событие будет отправлено повторно (at-least-once).
-/// </summary>
 public sealed class OutboxDispatcher(
     NpgsqlDataSource db,
     RabbitPublisher publisher,

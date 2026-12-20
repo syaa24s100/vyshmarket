@@ -25,11 +25,6 @@ public static class RabbitMqExtensions
 
 public static class QueueTopology
 {
-    /// <summary>
-    /// Объявляет durable-очередь и её DLQ (&lt;queue&gt;.dlq). Сообщения, отклонённые без возврата
-    /// (нечитаемые, без message_id), уходят в DLQ — их можно посмотреть в RabbitMQ UI.
-    /// Публикатор и потребитель объявляют очередь одинаково, иначе RabbitMQ вернёт PRECONDITION_FAILED.
-    /// </summary>
     public static void Declare(IModel channel, string queue)
     {
         var dlq = queue + ".dlq";
@@ -43,7 +38,6 @@ public static class QueueTopology
     }
 }
 
-/// <summary>Одно разделяемое соединение с RabbitMQ, с повторными попытками при старте.</summary>
 public sealed class RabbitMqConnectionProvider : IDisposable
 {
     private readonly ConnectionFactory _factory;
@@ -89,7 +83,6 @@ public sealed class RabbitMqConnectionProvider : IDisposable
     public void Dispose() => _connection?.Dispose();
 }
 
-/// <summary>Публикация с publisher confirms: сообщение считается отправленным только после подтверждения брокера.</summary>
 public sealed class RabbitPublisher(RabbitMqConnectionProvider provider) : IDisposable
 {
     private readonly object _gate = new();
@@ -121,21 +114,12 @@ public sealed class RabbitPublisher(RabbitMqConnectionProvider provider) : IDisp
     public void Dispose() => _channel?.Dispose();
 }
 
-/// <summary>
-/// Базовый потребитель очереди с ручным ack. Если HandleAsync бросил исключение — nack с возвратом в очередь
-/// (at-least-once). Идемпотентность обработки — ответственность наследника.
-/// </summary>
 public abstract class QueueConsumer(RabbitMqConnectionProvider provider, ILogger logger) : BackgroundService
 {
     protected abstract string Queue { get; }
 
     protected abstract Task HandleAsync(Guid messageId, byte[] body, CancellationToken ct);
 
-    /// <summary>
-    /// message_id — ключ идемпотентности. Наши сервисы шлют GUID; произвольную строку (например, из RabbitMQ UI)
-    /// детерминированно превращаем в GUID, чтобы дубли с одинаковым message_id по-прежнему отсекались.
-    /// Без message_id идемпотентность не обеспечить — такое сообщение отклоняется.
-    /// </summary>
     private static Guid ParseMessageId(string? messageId)
     {
         if (string.IsNullOrWhiteSpace(messageId))
@@ -170,7 +154,6 @@ public abstract class QueueConsumer(RabbitMqConnectionProvider provider, ILogger
                     }
                     catch (Exception ex) when (ex is PoisonMessageException or System.Text.Json.JsonException)
                     {
-                        // Повтор не поможет: вместо бесконечного цикла nack/redeliver — в DLQ.
                         logger.LogError("Сообщение из {Queue} отклонено и отправлено в {Queue}.dlq: {Reason}", Queue, Queue, ex.Message);
                         try { channel.BasicReject(ea.DeliveryTag, false); } catch { /* канал закрыт */ }
                     }

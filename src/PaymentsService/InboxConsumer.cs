@@ -4,10 +4,6 @@ using VyshMarket.Common;
 
 namespace VyshMarket.PaymentsService;
 
-/// <summary>
-/// Transactional Inbox, часть 1: сохраняем пришедшую задачу в БД и только потом ack-аем сообщение.
-/// Повторная доставка с тем же message_id игнорируется (ON CONFLICT DO NOTHING).
-/// </summary>
 public sealed class InboxConsumer(
     RabbitMqConnectionProvider provider,
     NpgsqlDataSource db,
@@ -21,7 +17,6 @@ public sealed class InboxConsumer(
         var task = JsonSerializer.Deserialize<PaymentRequested>(json)
                    ?? throw new PoisonMessageException("пустое сообщение");
 
-        // Невалидная задача не должна попасть в inbox: там она бы бесконечно роняла пачку InboxProcessor.
         if (task.OrderId == Guid.Empty)
             throw new PoisonMessageException("нет OrderId");
         if (string.IsNullOrWhiteSpace(task.UserId))

@@ -1,4 +1,4 @@
-// API Gateway: только маршрутизация запросов (YARP), никакой бизнес-логики.
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
